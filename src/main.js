@@ -1,7 +1,7 @@
-import { TOPICS, LEVELS } from './topics.js';
-import { store } from './store.js';
-import { coach, debrief, savedKey } from './tutor.js';
-import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js';
+import { TOPICS, LEVELS } from './topics.js?v=4';
+import { store } from './store.js?v=4';
+import { coach, debrief, savedKey } from './tutor.js?v=4';
+import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=4';
 
 const app = document.getElementById('app');
 
