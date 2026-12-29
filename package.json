@@ -1,0 +1,11 @@
+{
+  "name": "speakup",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Voice-first English conversation practice: speak, hear a reply, get corrected, and track repeated mistakes.",
+  "scripts": {
+    "dev": "npx --yes serve . -l 5173",
+    "start": "npx --yes serve . -l 5173"
+  },
+  "license": "MIT"
+}
