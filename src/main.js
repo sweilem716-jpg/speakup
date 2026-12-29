@@ -1,7 +1,7 @@
 import { TOPICS, LEVELS } from './topics.js';
 import { store } from './store.js';
 import { coach, debrief } from './tutor.js';
-import { startRecording, transcribe, speak, stopSpeaking, canRecord } from './voice.js';
+import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js';
 
 const app = document.getElementById('app');
 
@@ -15,6 +15,9 @@ const state = {
     recStart: 0,
     ticker: null,
     typeMode: false,
+    listening: false,
+    listener: null,
+    partial: '',
     sessionCorrections: [],
     lastHint: '',
     banner: '',
@@ -81,11 +84,11 @@ function sessionView() {
             <input id="typed" autocomplete="off" placeholder="Type in English…" />
             <button type="submit" class="send">Send</button>
         </form>` : `
-        <button class="mic ${state.rec ? 'on' : ''}" data-action="mic" aria-label="Talk">
+        <button class="mic ${(state.rec || state.listening) ? 'on' : ''}" data-action="mic" aria-label="Talk">
             <span class="mic-icon"></span>
             <span class="mic-timer" id="timer">${state.rec ? '0:00' : ''}</span>
         </button>
-        <div class="mic-hint">${state.rec ? 'Tap to stop' : state.busy ? 'Thinking…' : 'Tap to talk'}</div>`}
+        <div class="mic-hint">${(state.rec || state.listening) ? 'Tap to stop' : state.busy ? 'Thinking…' : 'Tap to talk'}</div>`}
         <div class="bar-row">
             <button class="mini" data-action="type">${state.typeMode ? '🎙 Voice' : '⌨ Type'}</button>
             <button class="mini" data-action="hint">💡 Hint</button>
@@ -147,6 +150,10 @@ function render() {
 function renderCoach() {
     const el = document.getElementById('coach');
     if (!el) return;
+    if (state.partial) {
+        el.innerHTML = `<div class="hint" id="live"><b>Listening:</b> ${esc(state.partial)}</div>`;
+        return;
+    }
     const last = state.sessionCorrections.slice(-1)[0];
     if (!last || !last.length) {
         el.innerHTML = state.lastHint ? `<div class="hint"><b>Try:</b> ${esc(state.lastHint)}</div>` : '';
@@ -221,12 +228,52 @@ async function handleUserText(text) {
 
 async function toggleMic() {
     if (state.busy) return;
+    if (state.listening) {
+        try { state.listener.stop(); } catch (e) {}
+        return;
+    }
+    stopSpeaking();
+    if (hasRecognition()) {
+        state.listening = true;
+        state.partial = '';
+        render();
+        try {
+            state.listener = listen({
+                onPartial: (t) => {
+                    state.partial = t;
+                    const el = document.getElementById('live');
+                    if (el) el.innerHTML = '<b>Listening:</b> ' + esc(t);
+                },
+                onEnd: async (text) => {
+                    state.listening = false;
+                    state.listener = null;
+                    state.partial = '';
+                    render();
+                    if (text) await handleUserText(text);
+                    else { state.banner = 'I did not catch that. Tap the mic and try again, a little closer.'; render(); }
+                },
+                onError: (err) => {
+                    state.listening = false;
+                    state.listener = null;
+                    state.partial = '';
+                    state.banner = (err === 'not-allowed' || err === 'service-not-allowed')
+                        ? 'The microphone is blocked. Allow the mic for this site in Chrome, or use Type.'
+                        : 'Microphone error: ' + err;
+                    render();
+                },
+            });
+        } catch (e) {
+            state.listening = false;
+            state.banner = (e && (e.message || e)).toString().slice(0, 160);
+            render();
+        }
+        return;
+    }
     if (state.rec) {
         const rec = state.rec;
         state.rec = null;
         clearInterval(state.ticker);
         const blob = await rec.stop();
-        render();
         state.banner = 'Listening…';
         render();
         try {
@@ -304,7 +351,12 @@ app.addEventListener('click', async (ev) => {
         return;
     }
     if (action === 'end') { await endSession(); return; }
-    if (action === 'home') { stopSpeaking(); state.view = 'home'; render(); return; }
+    if (action === 'home') {
+        stopSpeaking();
+        try { if (state.listener) state.listener.stop(); } catch (e) {}
+        state.listener = null; state.listening = false; state.partial = '';
+        state.view = 'home'; render(); return;
+    }
     if (action === 'mistakes') { state.view = 'mistakes'; render(); return; }
     if (action === 'reset') {
         if (confirm('Clear all your recorded mistakes and stats?')) { store.reset(); state.level = store.data.level; render(); }
