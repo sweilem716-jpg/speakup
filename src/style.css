@@ -137,3 +137,10 @@ body {
     .topics { grid-template-columns: repeat(3, 1fr); }
     .bubble { max-width: 74%; }
 }
+
+/* settings */
+.steps { color: var(--ink-2); font-size: 14px; padding-left: 20px; margin: 0 0 16px; }
+.steps li { margin-bottom: 6px; }
+.steps a { color: var(--teal); }
+.keyform { display: flex; gap: 8px; }
+.keyform input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 12px 16px; font-size: 15px; }
