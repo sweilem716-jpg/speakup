@@ -1,6 +1,6 @@
 import { TOPICS, LEVELS } from './topics.js';
 import { store } from './store.js';
-import { coach, debrief } from './tutor.js';
+import { coach, debrief, savedKey } from './tutor.js';
 import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js';
 
 const app = document.getElementById('app');
@@ -43,6 +43,7 @@ function homeView() {
         <div class="chips">
             <button class="chip" data-action="level">${esc(state.level)} ▾</button>
             <button class="chip" data-action="mistakes">Mistakes${repeated.length ? ` <b>${repeated.length}</b>` : ''}</button>
+            <button class="chip" data-action="settings" aria-label="Settings">⚙</button>
         </div>
     </header>
     <main class="home">
@@ -61,7 +62,8 @@ function homeView() {
             </button>`).join('')}
         </div>
         <p class="foot">Level ${esc(state.level)} — ${esc(levelNote())}. <button class="link" data-action="level">Change</button></p>
-        <p class="foot tiny">Free and open source. Voice runs on your browser and Puter's free AI — no account, no card.</p>
+        <p class="foot tiny">${savedKey() ? 'Engine: your Gemini key — instant replies.' : 'Engine: free fallback, about one reply a minute. <button class="link" data-action="settings">Add a free Gemini key</button> for instant replies.'}</p>
+        <p class="foot tiny">Free and open source. Voice in and out runs in your browser.</p>
     </main>`;
 }
 
@@ -126,12 +128,40 @@ function mistakesView() {
     </main>`;
 }
 
+
+function settingsView() {
+    const key = savedKey();
+    return `
+    <header class="top">
+        <button class="icon" data-action="home" aria-label="Back">‹</button>
+        <div class="st-title"><b>Settings</b><span>Engine, voice, data</span></div>
+    </header>
+    <main class="home">
+        <h1 style="font-size:22px;margin-top:6px">Instant replies</h1>
+        <p class="sub">The app answers through a free public engine that allows about one reply a minute. A free Google Gemini key removes that wait: it is instant and still free.</p>
+        <ol class="steps">
+            <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></li>
+            <li>Tap <b>Create API key</b> and copy it</li>
+            <li>Paste it here and save</li>
+        </ol>
+        <form class="keyform" data-action="save-key">
+            <input id="apikey" type="password" autocomplete="off" spellcheck="false" placeholder="${key ? 'Key saved — paste a new one to replace' : 'Paste your Gemini key'}" />
+            <button class="send" type="submit">Save</button>
+        </form>
+        ${key ? '<button class="mini" data-action="clear-key" style="margin-top:10px">Remove saved key</button>' : ''}
+        <h2 class="h2" style="margin-top:26px">Data</h2>
+        <p class="sub">Your mistakes and level are stored in this browser only. Nothing is sent anywhere except the text of each turn.</p>
+        <button class="mini" data-action="reset">Clear all my data</button>
+    </main>`;
+}
+
 /* ---------- render ---------- */
 
 function render() {
     stopSpeaking();
     if (state.view === 'home') app.innerHTML = homeView();
     else if (state.view === 'session') app.innerHTML = sessionView();
+    else if (state.view === 'settings') app.innerHTML = settingsView();
     else app.innerHTML = mistakesView();
     if (state.banner) {
         const b = document.createElement('div');
@@ -358,6 +388,13 @@ app.addEventListener('click', async (ev) => {
         state.view = 'home'; render(); return;
     }
     if (action === 'mistakes') { state.view = 'mistakes'; render(); return; }
+    if (action === 'settings') { state.view = 'settings'; render(); return; }
+    if (action === 'clear-key') {
+        try { localStorage.removeItem('speakup.key'); } catch (e) {}
+        state.banner = 'Key removed. The app is back on the slow free engine.';
+        render();
+        return;
+    }
     if (action === 'reset') {
         if (confirm('Clear all your recorded mistakes and stats?')) { store.reset(); state.level = store.data.level; render(); }
         return;
@@ -374,6 +411,18 @@ app.addEventListener('click', async (ev) => {
 });
 
 app.addEventListener('submit', async (ev) => {
+    const keyForm = ev.target.closest('[data-action="save-key"]');
+    if (keyForm) {
+        ev.preventDefault();
+        const input = keyForm.querySelector('#apikey');
+        const v = input ? input.value.trim() : '';
+        if (!v) return;
+        try { localStorage.setItem('speakup.key', v); } catch (e) {}
+        state.view = 'home';
+        state.banner = 'Key saved. Replies are instant now.';
+        render();
+        return;
+    }
     const form = ev.target.closest('[data-action="send-form"]');
     if (!form) return;
     ev.preventDefault();
