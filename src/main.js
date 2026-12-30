@@ -1,8 +1,8 @@
-import { TOPICS, LEVELS } from './topics.js?v=5';
-import { store } from './store.js?v=5';
-import { coach, debrief, savedKey } from './tutor.js?v=5';
-import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=5';
-import { startLive, stopLive } from './live.js?v=5';
+import { TOPICS, LEVELS } from './topics.js?v=6';
+import { store } from './store.js?v=6';
+import { coach, debrief, savedKey } from './tutor.js?v=6';
+import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=6';
+import { startLive, stopLive } from './live.js?v=6';
 
 const app = document.getElementById('app');
 
@@ -85,7 +85,7 @@ function sessionView() {
     </main>
     <div class="coach" id="coach"></div>
     <div class="bar">
-        ${state.live ? `
+        ${state.live || state.liveStatus === 'connecting' ? `
         <button class="mic on" data-action="live" aria-label="Stop live voice">
             <span class="mic-icon"></span>
         </button>
@@ -189,12 +189,13 @@ function render() {
 function renderCoach() {
     const el = document.getElementById('coach');
     if (!el) return;
-    if (state.live) {
+    if (state.live || state.liveStatus === 'connecting') {
         const label = state.livePartial
             ? '<b>Tutor:</b> ' + esc(state.livePartial)
             : state.liveStatus === 'hearing' ? '<b>Hearing you…</b>'
             : state.liveStatus === 'speaking' ? '<b>Tutor is speaking…</b>'
             : state.liveStatus === 'reconnecting' ? '<b>Reconnecting…</b>'
+            : state.liveStatus === 'connecting' ? '<b>Connecting live voice…</b>'
             : '<b>Live voice on.</b> Just talk — it answers while you speak.';
         el.innerHTML = `<div class="hint" id="live">${label}</div>`;
         return;
