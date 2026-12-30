@@ -418,8 +418,10 @@ async function toggleLive() {
     state.typeMode = false;
     state.busy = false;
     state.liveStatus = 'connecting';
+    render();
     try {
-        await startLive({
+        await Promise.race([
+            startLive({
             instructions: liveInstructions(),
             onStatus: (s) => {
                 state.liveStatus = s;
@@ -445,7 +447,9 @@ async function toggleLive() {
                 state.banner = m;
                 render();
             },
-        });
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('the microphone did not start — check the mic permission')), 12000)),
+        ]);
         state.live = true;
         render();
     } catch (e) {
