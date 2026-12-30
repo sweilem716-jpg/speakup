@@ -1,7 +1,8 @@
-import { TOPICS, LEVELS } from './topics.js?v=4';
-import { store } from './store.js?v=4';
-import { coach, debrief, savedKey } from './tutor.js?v=4';
-import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=4';
+import { TOPICS, LEVELS } from './topics.js?v=5';
+import { store } from './store.js?v=5';
+import { coach, debrief, savedKey } from './tutor.js?v=5';
+import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=5';
+import { startLive, stopLive } from './live.js?v=5';
 
 const app = document.getElementById('app');
 
@@ -22,6 +23,9 @@ const state = {
     lastHint: '',
     banner: '',
     focus: null,
+    live: false,
+    liveStatus: '',
+    livePartial: '',
 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,7 +85,11 @@ function sessionView() {
     </main>
     <div class="coach" id="coach"></div>
     <div class="bar">
-        ${state.typeMode ? `
+        ${state.live ? `
+        <button class="mic on" data-action="live" aria-label="Stop live voice">
+            <span class="mic-icon"></span>
+        </button>
+        <div class="mic-hint">Live voice — just talk, or tap to stop</div>` : state.typeMode ? `
         <form class="typebar" data-action="send-form">
             <input id="typed" autocomplete="off" placeholder="Type in English…" />
             <button type="submit" class="send">Send</button>
@@ -95,6 +103,7 @@ function sessionView() {
             <button class="mini" data-action="type">${state.typeMode ? '🎙 Voice' : '⌨ Type'}</button>
             <button class="mini" data-action="hint">💡 Hint</button>
             <button class="mini" data-action="replay">🔁 Repeat</button>
+            <button class="mini${state.live ? ' live-on' : ''}" data-action="live">${state.live ? '⏹ Live' : '🎧 Live'}</button>
         </div>
     </div>`;
 }
@@ -180,6 +189,16 @@ function render() {
 function renderCoach() {
     const el = document.getElementById('coach');
     if (!el) return;
+    if (state.live) {
+        const label = state.livePartial
+            ? '<b>Tutor:</b> ' + esc(state.livePartial)
+            : state.liveStatus === 'hearing' ? '<b>Hearing you…</b>'
+            : state.liveStatus === 'speaking' ? '<b>Tutor is speaking…</b>'
+            : state.liveStatus === 'reconnecting' ? '<b>Reconnecting…</b>'
+            : '<b>Live voice on.</b> Just talk — it answers while you speak.';
+        el.innerHTML = `<div class="hint" id="live">${label}</div>`;
+        return;
+    }
     if (state.partial) {
         el.innerHTML = `<div class="hint" id="live"><b>Listening:</b> ${esc(state.partial)}</div>`;
         return;
@@ -197,6 +216,10 @@ function renderCoach() {
 /* ---------- session logic ---------- */
 
 async function startSession(topicId, focus) {
+    stopLive();
+    state.live = false;
+    state.liveStatus = '';
+    state.livePartial = '';
     const t = topicById(topicId);
     state.view = 'session';
     state.topic = t;
@@ -340,6 +363,10 @@ async function toggleMic() {
 
 async function endSession() {
     stopSpeaking();
+    stopLive();
+    state.live = false;
+    state.liveStatus = '';
+    state.livePartial = '';
     const turns = state.turns.filter((t) => t.role === 'user').length;
     const flat = state.sessionCorrections.flat();
     store.finishSession(turns);
@@ -356,6 +383,79 @@ async function endSession() {
     } catch (e) { /* keep quiet */ }
 }
 
+/* ---------- live voice (Sophon-Realtime through the proxy) ---------- */
+
+function liveInstructions() {
+    const t = state.topic || TOPICS[0];
+    const repeated = store.repeated(2).slice(0, 4);
+    const lines = [
+        'You are SpeakUp, a warm English conversation tutor on a live voice call with an Egyptian learner of English.',
+        `Situation: ${t.title}. ${t.line}`,
+        `Level: ${state.level} (${levelNote()}). Speak English at that level.`,
+        'Keep every reply to one or two short sentences, then hand the turn back with a question. Never read out JSON, lists or markdown.',
+        'When the learner makes a clear grammar or word-choice mistake, add one short correction out loud right after your reply, like "Small fix: I went there yesterday.", then carry on.',
+        repeated.length ? 'They keep repeating these mistakes, so watch for them: ' + repeated.map((m) => `${m.said || ''} -> ${m.better}`).join('; ') + '.' : '',
+        'If you hear silence, stay quiet. Do not fill the gap.',
+    ];
+    return lines.filter(Boolean).join(' ');
+}
+
+async function toggleLive() {
+    if (state.live) {
+        stopLive();
+        state.live = false;
+        state.liveStatus = '';
+        state.livePartial = '';
+        render();
+        return;
+    }
+    stopSpeaking();
+    if (state.listener) { try { state.listener.stop(); } catch (e) {} state.listener = null; }
+    if (state.rec) { try { await state.rec.stop(); } catch (e) {} state.rec = null; }
+    clearInterval(state.ticker);
+    state.listening = false;
+    state.partial = '';
+    state.typeMode = false;
+    state.busy = false;
+    state.liveStatus = 'connecting';
+    try {
+        await startLive({
+            instructions: liveInstructions(),
+            onStatus: (s) => {
+                state.liveStatus = s;
+                if (s === 'reconnecting') {
+                    const el = document.getElementById('live');
+                    if (el) el.innerHTML = '<b>Reconnecting…</b>';
+                }
+            },
+            onReplyDelta: (text) => {
+                state.livePartial = text;
+                const el = document.getElementById('live');
+                if (el) el.innerHTML = '<b>Tutor:</b> ' + esc(text);
+            },
+            onReply: (text) => {
+                state.livePartial = '';
+                state.turns.push({ role: 'assistant', text });
+                render();
+            },
+            onError: (m) => {
+                stopLive();
+                state.live = false;
+                state.livePartial = '';
+                state.banner = m;
+                render();
+            },
+        });
+        state.live = true;
+        render();
+    } catch (e) {
+        stopLive();
+        state.live = false;
+        state.banner = 'Live voice could not start (' + String((e && e.message) || e).slice(0, 110) + '). Use the mic button instead.';
+        render();
+    }
+}
+
 /* ---------- events ---------- */
 
 app.addEventListener('click', async (ev) => {
@@ -369,6 +469,7 @@ app.addEventListener('click', async (ev) => {
         return;
     }
     if (action === 'mic') { await toggleMic(); return; }
+    if (action === 'live') { await toggleLive(); return; }
     if (action === 'type') { state.typeMode = !state.typeMode; render(); return; }
     if (action === 'hint') {
         state.banner = state.lastHint ? 'Try saying: ' + state.lastHint : 'Speak first, then I will give you a line.';
@@ -383,6 +484,10 @@ app.addEventListener('click', async (ev) => {
     if (action === 'end') { await endSession(); return; }
     if (action === 'home') {
         stopSpeaking();
+        stopLive();
+        state.live = false;
+        state.liveStatus = '';
+        state.livePartial = '';
         try { if (state.listener) state.listener.stop(); } catch (e) {}
         state.listener = null; state.listening = false; state.partial = '';
         state.view = 'home'; render(); return;

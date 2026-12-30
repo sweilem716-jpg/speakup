@@ -14,6 +14,14 @@ Replies come from, in order:
 
 Voice needs nothing: speaking uses the browser's own speech recognition, and the tutor speaks with the browser's speech synthesis.
 
+## Live voice (real-time)
+
+The 🎧 **Live** button in a session opens a real-time voice call instead of the turn-by-turn loop: your microphone streams to the tutor continuously, it answers about half a second after you stop, and you can cut in at any time.
+
+That path runs on [Sophon-Realtime](https://github.com/adventists-ai/sophon-realtime) through a small proxy (`worker.js`, a Cloudflare Worker) so the API key stays on the server and never appears in this page. The proxy only accepts connections from this site's origin. If the socket cannot open, the trial credit runs out, or the 10-minute trial session cap is hit, the app falls back to the turn-based loop above and says so.
+
+Self-hosting the proxy: create a Worker with `worker.js`, set the secret `SOPHON_KEY` to your own Sophon key, and point `speakup.liveUrl` in `localStorage` at `wss://<your-worker>/realtime`.
+
 ## What it does
 
 - **Topics and levels** — 10 situations (small talk, coffee shop, job interview, airport, doctor, university, travel, tech talk, opinion, free talk) at A2 to C1.
