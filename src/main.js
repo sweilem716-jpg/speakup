@@ -1,8 +1,8 @@
-import { TOPICS, LEVELS } from './topics.js?v=6';
-import { store } from './store.js?v=6';
-import { coach, debrief, savedKey } from './tutor.js?v=6';
-import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=6';
-import { startLive, stopLive } from './live.js?v=6';
+import { TOPICS, LEVELS } from './topics.js?v=7';
+import { store } from './store.js?v=7';
+import { coach, debrief, savedKey } from './tutor.js?v=7';
+import { startRecording, transcribe, speak, stopSpeaking, canRecord, hasRecognition, listen } from './voice.js?v=7';
+import { startLive, stopLive } from './live.js?v=7';
 
 const app = document.getElementById('app');
 
@@ -444,6 +444,7 @@ async function toggleLive() {
             onError: (m) => {
                 stopLive();
                 state.live = false;
+                state.liveStatus = '';
                 state.livePartial = '';
                 state.banner = m;
                 render();
@@ -456,6 +457,7 @@ async function toggleLive() {
     } catch (e) {
         stopLive();
         state.live = false;
+        state.liveStatus = '';
         state.banner = 'Live voice could not start (' + String((e && e.message) || e).slice(0, 110) + '). Use the mic button instead.';
         render();
     }
